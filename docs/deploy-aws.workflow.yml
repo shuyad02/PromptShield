@@ -1,0 +1,83 @@
+# Production CD Pipeline: Build -> Push to Amazon ECR -> Rolling Deploy to ECS Fargate
+# Uses GitHub OIDC (keyless AWS authentication — ZERO long-lived AWS keys in GitHub!)
+# To activate: copy this file to .github/workflows/deploy-aws.yml in GitHub UI.
+
+name: Deploy PromptShield to AWS ECS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # Required for AWS OIDC federation
+  contents: read
+
+env:
+  AWS_REGION: ap-northeast-1
+  ECS_CLUSTER: promptshield-production-cluster
+  ECR_BACKEND_REPO: promptshield-production-backend
+  ECR_FRONTEND_REPO: promptshield-production-frontend
+  BACKEND_SERVICE: promptshield-production-backend
+  FRONTEND_SERVICE: promptshield-production-frontend
+
+jobs:
+  deploy:
+    name: Build, Push ECR & Deploy ECS Fargate
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC (no static keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_GITHUB_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build & Push Backend Image (multi-stage non-root)
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $REGISTRY/$ECR_BACKEND_REPO:$IMAGE_TAG -t $REGISTRY/$ECR_BACKEND_REPO:latest ./backend
+          docker push $REGISTRY/$ECR_BACKEND_REPO:$IMAGE_TAG
+          docker push $REGISTRY/$ECR_BACKEND_REPO:latest
+
+      - name: Build & Push Frontend Image (standalone Next.js)
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }} \
+            -t $REGISTRY/$ECR_FRONTEND_REPO:$IMAGE_TAG \
+            -t $REGISTRY/$ECR_FRONTEND_REPO:latest \
+            ./frontend
+          docker push $REGISTRY/$ECR_FRONTEND_REPO:$IMAGE_TAG
+          docker push $REGISTRY/$ECR_FRONTEND_REPO:latest
+
+      - name: Trigger Zero-Downtime Rolling Deploy (Backend ECS Service)
+        run: |
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $BACKEND_SERVICE \
+            --force-new-deployment
+
+      - name: Trigger Zero-Downtime Rolling Deploy (Frontend ECS Service)
+        run: |
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $FRONTEND_SERVICE \
+            --force-new-deployment
+
+      - name: Wait for ECS Services Stability
+        run: |
+          aws ecs wait services-stable \
+            --cluster $ECS_CLUSTER \
+            --services $BACKEND_SERVICE $FRONTEND_SERVICE

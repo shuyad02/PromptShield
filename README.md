@@ -2,6 +2,18 @@
 
 PromptShield is an **OpenAI-compatible HTTP/SSE streaming reverse proxy** that sits between enterprise applications and external LLM providers (OpenAI, Gemini, Anthropic, or the built-in zero-cost Mock LLM). Every prompt and response passes through a low-latency inspection pipeline that blocks prompt injections, redacts secrets/PII *before* data leaves your organization (and safely re-hydrates authorized responses), enforces distributed RPM rate limits and monthly budgets via atomic Redis Lua scripts, routes across providers with automatic failover, and records tamper-evident SHA-256 hash-chained audit logs.
 
+## Tech Stack
+
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-14-000000?style=for-the-badge&logo=next.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-7_Lua-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-ECS_Fargate-232F3E?style=for-the-badge&logo=amazonwebservices&logoColor=white)
+![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?style=for-the-badge&logo=terraform&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+
 ---
 
 ## Architecture
@@ -144,14 +156,43 @@ Current suite: **40 passing tests** covering auth/RBAC, refresh reuse detection,
 
 ---
 
-## AWS Deployment Guide
+## AWS Deployment Guide (Terraform IaC + GitHub OIDC CD)
 
-Recommended production topology:
-1. **Compute:** Deploy `backend` and `frontend` containers to **Amazon ECS Fargate** (private subnets) behind an **Application Load Balancer (ALB)** with ACM TLS certificates.
-2. **Database:** **Amazon RDS for PostgreSQL 16** (Multi-AZ, encrypted at rest, automated snapshots). Run `alembic upgrade head` as an ECS one-off migration task on deploy.
-3. **Cache & Rate Limiting:** **Amazon ElastiCache for Redis 7** (cluster/replication mode) powering the atomic Lua RPM and budget scripts.
-4. **Secrets Management:** Store `JWT_SECRET_KEY`, `DATABASE_URL`, `REDIS_URL`, and optional `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` in **AWS Secrets Manager**, injected as ECS task secrets.
-5. **Observability:** Ship structured JSON logs (`X-Request-ID`) to **CloudWatch Logs**, scrape `/metrics` with **Amazon Managed Service for Prometheus** + **Grafana**, and set `REFRESH_COOKIE_SECURE=true`.
+This repository includes a complete, production-grade **Terraform stack** in [`infra/terraform/`](infra/terraform/) targeting `ap-northeast-1` (Tokyo) plus a **keyless GitHub Actions OIDC CD pipeline** in [`docs/deploy-aws.workflow.yml`](docs/deploy-aws.workflow.yml).
+
+```mermaid
+flowchart TB
+    Users["Users / Enterprise Apps"] -->|"HTTPS / TLS"| ALB["Application Load Balancer\n(Public Subnets)"]
+    GHA["GitHub Actions CI/CD\n(OIDC Federation - Zero Static Keys)"] -->|"Push Images"| ECR["Amazon ECR\n(Scan on Push, Immutable Tags)"]
+
+    subgraph VPC["Dedicated AWS VPC (10.20.0.0/16)"]
+        ALB -->|"/api/*, /v1/*, /metrics"| ECS_BE["ECS Fargate: Backend\n(FastAPI, Non-Root, 2+ Tasks)"]
+        ALB -->|"/"| ECS_FE["ECS Fargate: Frontend\n(Next.js Standalone, 2+ Tasks)"]
+        ECR -.->|"Pull"| ECS_BE
+        ECR -.->|"Pull"| ECS_FE
+        ECS_BE --> RDS[("RDS PostgreSQL 16\n(Multi-AZ, Encrypted)")]
+        ECS_BE --> REDIS[("ElastiCache Redis 7\n(Lua Rate Limit & Cache)")]
+        ECS_BE --> SM["AWS Secrets Manager\n(JWT, DB, Redis, LLM Keys)"]
+        ECS_BE --> CW["CloudWatch Logs &\nContainer Insights"]
+        ECS_FE --> CW
+    end
+```
+
+### Provision with Terraform
+```bash
+cd infra/terraform
+cp terraform.tfvars.example terraform.tfvars
+export TF_VAR_db_password="your-strong-db-password"
+export TF_VAR_jwt_secret_key="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+terraform init
+terraform plan
+terraform apply
+```
+
+### Activate Automated CI/CD on GitHub
+1. Copy [`docs/ci.workflow.yml`](docs/ci.workflow.yml) → `.github/workflows/ci.yml` (runs Ruff, Alembic, 43 pytest tests, Next.js build, and Docker builds).
+2. Copy [`docs/deploy-aws.workflow.yml`](docs/deploy-aws.workflow.yml) → `.github/workflows/deploy-aws.yml` (builds images → pushes to Amazon ECR → triggers zero-downtime rolling ECS Fargate deploy via OIDC).
+3. Add repository secrets `AWS_GITHUB_DEPLOY_ROLE_ARN` and `NEXT_PUBLIC_API_URL`.
 
 See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and production hardening checklist.
 
