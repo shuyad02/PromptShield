@@ -49,7 +49,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
-  // Login modal form state
+  // Auth modal form state
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [fullName, setFullName] = useState("");
+  const [orgName, setOrgName] = useState("Acme Cyber Corp");
   const [email, setEmail] = useState("admin@promptshield.dev");
   const [password, setPassword] = useState("PromptShield!Demo2026");
   const [showPassword, setShowPassword] = useState(false);
@@ -65,19 +68,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setReady(true);
   }, []);
 
-  async function handleLogin(e: React.FormEvent) {
+  function switchAuthMode(mode: "login" | "register") {
+    setAuthMode(mode);
+    setError(null);
+    if (mode === "register" && email === "admin@promptshield.dev") {
+      setEmail("");
+      setPassword("");
+    } else if (mode === "login" && !email) {
+      setEmail("admin@promptshield.dev");
+      setPassword("PromptShield!Demo2026");
+    }
+  }
+
+  async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
-      const data = await apiFetch<{ access_token: string; user: User }>("/api/v1/auth/login", {
+      const endpoint =
+        authMode === "login" ? "/api/v1/auth/login" : "/api/v1/auth/register";
+      const payload =
+        authMode === "login"
+          ? { email, password }
+          : {
+              email,
+              password,
+              full_name: fullName,
+              organization_name: orgName,
+              role: "admin",
+            };
+      const data = await apiFetch<{ access_token: string; user: User }>(endpoint, {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(payload),
       });
       setSession(data.access_token, data.user);
       setUser(data.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(
+        err instanceof Error
+          ? err.message
+          : authMode === "login"
+            ? "Login failed"
+            : "Registration failed"
+      );
     } finally {
       setLoading(false);
     }
@@ -115,24 +148,88 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <div className="grid grid-cols-2 rounded-lg bg-slate-950 border border-slate-800 p-1 mb-5">
+            <button
+              type="button"
+              onClick={() => switchAuthMode("login")}
+              className={`py-1.5 rounded-md text-xs font-medium transition ${
+                authMode === "login"
+                  ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                  : "text-slate-400 hover:text-slate-200 border border-transparent"
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => switchAuthMode("register")}
+              className={`py-1.5 rounded-md text-xs font-medium transition ${
+                authMode === "register"
+                  ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                  : "text-slate-400 hover:text-slate-200 border border-transparent"
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+
+          <form onSubmit={handleAuthSubmit} className="space-y-4">
+            {authMode === "register" && (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Lokesh Yadav"
+                    minLength={2}
+                    required
+                    className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Organization Name
+                  </label>
+                  <input
+                    type="text"
+                    value={orgName}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    placeholder="Your Company or Workspace"
+                    minLength={2}
+                    required
+                    className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+              </>
+            )}
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">Work Email</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
                 required
                 className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Password{" "}
+                {authMode === "register" && (
+                  <span className="text-slate-500 font-normal">(min 10 chars)</span>
+                )}
+              </label>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  minLength={authMode === "register" ? 10 : 1}
                   required
                   className="w-full rounded-lg bg-slate-950 border border-slate-700 pl-3 pr-10 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
                 />
@@ -159,7 +256,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               disabled={loading}
               className="w-full rounded-lg bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-semibold py-2.5 text-sm transition disabled:opacity-60"
             >
-              {loading ? "Authenticating..." : "Sign in to Control Plane"}
+              {loading
+                ? authMode === "login"
+                  ? "Authenticating..."
+                  : "Creating Account..."
+                : authMode === "login"
+                  ? "Sign in to Control Plane"
+                  : "Create Account & Sign In"}
             </button>
           </form>
 
