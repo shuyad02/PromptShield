@@ -53,6 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
   const [orgName, setOrgName] = useState("Acme Cyber Corp");
+  const [role, setRole] = useState<"admin" | "security_analyst" | "developer">("admin");
   const [email, setEmail] = useState("admin@promptshield.dev");
   const [password, setPassword] = useState("PromptShield!Demo2026");
   const [showPassword, setShowPassword] = useState(false);
@@ -95,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               password,
               full_name: fullName,
               organization_name: orgName,
-              role: "admin",
+              role,
             };
       const data = await apiFetch<{ access_token: string; user: User }>(endpoint, {
         method: "POST",
@@ -203,6 +204,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     required
                     className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Role
+                  </label>
+                  <select
+                    value={role}
+                    onChange={(e) =>
+                      setRole(e.target.value as "admin" | "security_analyst" | "developer")
+                    }
+                    className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  >
+                    <option value="admin">Admin (Full Control)</option>
+                    <option value="security_analyst">Security Analyst (Policies, Keys & Audit)</option>
+                    <option value="developer">Developer (Playground & Read-Only)</option>
+                  </select>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    New orgs use your selected role; existing orgs auto-assign Developer.
+                  </p>
                 </div>
               </>
             )}
