@@ -1,5 +1,8 @@
 # PromptShield — Enterprise LLM Security Gateway & Shadow-AI Firewall
 
+[![PromptShield CI](https://github.com/shuyad02/PromptShield/actions/workflows/ci.yml/badge.svg)](https://github.com/shuyad02/PromptShield/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
+
 PromptShield is an **OpenAI-compatible HTTP/SSE streaming reverse proxy** that sits between enterprise applications and external LLM providers (OpenAI, Gemini, Anthropic, or the built-in zero-cost Mock LLM). Every prompt and response passes through a low-latency inspection pipeline that blocks prompt injections, redacts secrets/PII *before* data leaves your organization (and safely re-hydrates authorized responses), enforces distributed RPM rate limits and monthly budgets via atomic Redis Lua scripts, routes across providers with automatic failover, and records tamper-evident SHA-256 hash-chained audit logs.
 
 ## Tech Stack
