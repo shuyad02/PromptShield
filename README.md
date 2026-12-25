@@ -19,6 +19,19 @@ PromptShield is an **OpenAI-compatible HTTP/SSE streaming reverse proxy** that s
 
 ---
 
+## Control Plane UI
+
+### Security Command Center (`/`)
+![PromptShield Security Command Center](docs/screenshots/command-center.jpg)
+
+### Interactive Firewall Playground (`/playground`)
+![PromptShield Firewall Playground](docs/screenshots/firewall-playground.png)
+
+### Tamper-Evident SHA-256 Audit Ledger (`/audit`)
+![PromptShield Audit Ledger](docs/screenshots/audit-ledger.png)
+
+---
+
 ## Architecture
 
 ```mermaid
