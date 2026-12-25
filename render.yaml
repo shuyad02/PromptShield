@@ -27,4 +27,4 @@ services:
       - key: REFRESH_COOKIE_SAMESITE
         value: none
       - key: CORS_ORIGINS
-        value: '["http://localhost:3000"]'
+        value: '["https://prompt-shield-henna.vercel.app","http://localhost:3000"]'
