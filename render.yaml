@@ -1,0 +1,30 @@
+# Render Blueprint for PromptShield Backend (Free Tier Ready)
+# Usage: Render Dashboard -> New -> Blueprint -> Connect shuyad02/PromptShield
+services:
+  - type: web
+    name: promptshield-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: APP_ENV
+        value: development
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:///./promptshield.db
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: CACHE_ENABLED
+        value: "true"
+      - key: REFRESH_COOKIE_SECURE
+        value: "true"
+      - key: REFRESH_COOKIE_SAMESITE
+        value: none
+      - key: CORS_ORIGINS
+        value: '["http://localhost:3000"]'
